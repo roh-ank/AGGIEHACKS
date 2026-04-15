@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nonprofit Resilience Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>
+  :root {
+    --green:#22c55e;--green-light:#dcfce7;--green-dark:#15803d;
+    --yellow:#eab308;--yellow-light:#fef9c3;--yellow-dark:#a16207;
+    --red:#ef4444;--red-light:#fee2e2;--red-dark:#b91c1c;
+    --blue:#3b82f6;--stable:#22c55e;--atrisk:#f59e0b;--critical:#ef4444;
+    --bg:#f8fafc;--card:#ffffff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;
+    --radius:12px;--shadow:0 1px 4px rgba(0,0,0,.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;}
+  header{background:linear-gradient(135deg,#1e3a5f 0%,#0f2744 100%);color:#fff;padding:20px 32px;display:flex;justify-content:space-between;align-items:center;}
+  header h1{font-size:20px;font-weight:700;letter-spacing:-.3px;}
+  header p{font-size:12px;opacity:.7;margin-top:2px;}
+  .header-badge{background:rgba(255,255,255,.15);border-radius:20px;padding:4px 14px;font-size:12px;}
+  nav{background:var(--card);border-bottom:1px solid var(--border);padding:0 32px;display:flex;}
+  nav button{background:none;border:none;padding:14px 20px;font-size:13px;font-weight:500;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;}
+  nav button.active,nav button:hover{color:#1e3a5f;border-bottom-color:#1e3a5f;}
+  main{padding:24px 32px;max-width:1400px;margin:0 auto;}
+  .page{display:none;}.page.active{display:block;}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px;margin-bottom:24px;}
+  .kpi{background:var(--card);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);border-left:4px solid var(--blue);}
+  .kpi.green{border-color:var(--green);}.kpi.yellow{border-color:var(--yellow);}.kpi.red{border-color:var(--red);}
+  .kpi.stable{border-color:var(--stable);}.kpi.atrisk{border-color:var(--atrisk);}.kpi.critical{border-color:var(--critical);}
+  .kpi-val{font-size:26px;font-weight:700;line-height:1;}.kpi-label{font-size:11px;color:var(--muted);margin-top:5px;text-transform:uppercase;letter-spacing:.5px;}
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;}
+  .card{background:var(--card);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow);}
+  .card h3{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;}
+  .card-full{margin-bottom:20px;}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;}
+  .filters select,.filters input{padding:7px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--card);color:var(--text);outline:none;}
+  .filters select:focus,.filters input:focus{border-color:var(--blue);}
+  .btn{padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:500;}
+  .btn-secondary{background:var(--card);color:var(--text);border:1px solid var(--border);}
+  .table-wrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--border);}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  thead th{background:#f1f5f9;padding:10px 14px;text-align:left;font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border);position:sticky;top:0;}
+  tbody tr{border-bottom:1px solid #f1f5f9;transition:background .1s;}
+  tbody tr:hover{background:#f8fafc;}
+  tbody td{padding:9px 14px;}
+  .pill{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+  .pill-green{background:var(--green-light);color:var(--green-dark);}
+  .pill-yellow{background:var(--yellow-light);color:var(--yellow-dark);}
+  .pill-red{background:var(--red-light);color:var(--red-dark);}
+  .pill-stable{background:#dcfce7;color:#15803d;}
+  .pill-atrisk{background:#fef3c7;color:#92400e;}
+  .pill-critical{background:#fee2e2;color:#b91c1c;}
+  .pill-na{background:#f1f5f9;color:var(--muted);}
+  .score-bar-wrap{display:flex;align-items:center;gap:8px;min-width:100px;}
+  .score-bar-bg{flex:1;height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;}
+  .score-bar-fill{height:100%;border-radius:3px;}
+  .pagination{display:flex;gap:8px;align-items:center;margin-top:14px;justify-content:flex-end;flex-wrap:wrap;}
+  .pagination button{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--card);cursor:pointer;font-size:12px;}
+  .pagination button.active{background:#1e3a5f;color:#fff;border-color:#1e3a5f;}
+  .pagination button:disabled{opacity:.4;cursor:default;}
+  .pagination span{font-size:12px;color:var(--muted);}
+  .pct-bar-row{display:flex;flex-direction:column;gap:5px;}
+  .pct-bar-label{display:flex;justify-content:space-between;font-size:12px;}
+  .pct-bar-track{height:10px;background:#e2e8f0;border-radius:5px;position:relative;overflow:visible;}
+  .pct-bar-fill{height:100%;border-radius:5px;transition:width .4s;}
+  .pct-marker{position:absolute;top:-3px;width:4px;height:16px;background:#0f172a;border-radius:2px;transform:translateX(-50%);}
+  .pct-context{font-size:11px;color:var(--muted);}
+  #peerDropdown .dd-item{padding:9px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:13px;}
+  #peerDropdown .dd-item:hover{background:#f8fafc;}
+  #peerDropdown .dd-item .dd-sub{font-size:11px;color:var(--muted)}
+  .map-tooltip{position:fixed;background:#0f172a;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:1000;line-height:1.7;white-space:nowrap;}
+  #loading{position:fixed;inset:0;background:rgba(15,23,42,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;z-index:9999;gap:16px;}
+  .spinner{width:44px;height:44px;border:4px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loading p{font-size:14px;opacity:.8;}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Loading 134,000+ organizations…</p>
+</div>
+
+<header>
+  <div>
+    <h1>Nonprofit Resilience &amp; Risk Dashboard</h1>
+    <p>Composite resilience scores · Funding shock simulation · Latest filing year per organization</p>
+  </div>
+  <div id="headerStats" class="header-badge">Loading…</div>
+</header>
+
+<nav>
+  <button class="active" onclick="showPage('overview',this)">Overview</button>
+  <button onclick="showPage('resilience',this)">Resilience</button>
+  <button onclick="showPage('shock',this)">Shock Simulation</button>
+  <button onclick="showPage('peers',this)">Peer Benchmarking</button>
+  <button onclick="showPage('explorer',this)">Org Explorer</button>
+</nav>
+
+<main>
+
+<!-- OVERVIEW -->
+<div id="page-overview" class="page active">
+  <div class="kpi-grid" id="kpiStrip"></div>
+  <div class="chart-grid">
+    <div class="card"><h3>Resilience Tier Distribution</h3><canvas id="tierDonut" height="200"></canvas></div>
+    <div class="card"><h3>Scenario C Outcome Distribution</h3><canvas id="outcomeDonut" height="200"></canvas></div>
+  </div>
+  <div class="chart-grid">
+    <div class="card">
+      <h3>Avg Composite Score by State</h3>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px;color:var(--muted);">
+        <span style="background:#fee2e2;padding:2px 8px;border-radius:4px">Low</span>
+        <div style="flex:1;height:8px;border-radius:4px;background:linear-gradient(to right,#ef4444,#eab308,#22c55e)"></div>
+        <span style="background:#dcfce7;padding:2px 8px;border-radius:4px">High</span>
+      </div>
+      <div id="mapScore" style="width:100%;"></div>
+      <div id="mapScoreTooltip" class="map-tooltip"></div>
+    </div>
+    <div class="card">
+      <h3>% Critical under Scenario C by State</h3>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px;color:var(--muted);">
+        <span style="background:#fff7ed;padding:2px 8px;border-radius:4px">Low</span>
+        <div style="flex:1;height:8px;border-radius:4px;background:linear-gradient(to right,#fff7ed,#ef4444)"></div>
+        <span style="background:#fee2e2;padding:2px 8px;border-radius:4px">High</span>
+      </div>
+      <div id="mapCrit" style="width:100%;"></div>
+      <div id="mapCritTooltip" class="map-tooltip"></div>
+    </div>
+  </div>
+  <div class="chart-grid">
+    <div class="card"><h3>Tier Distribution by Size Band</h3><canvas id="tierSizeStacked" height="200"></canvas></div>
+    <div class="card"><h3>Scenario C Outcomes by Size Band</h3><canvas id="outcomeSizeStacked" height="200"></canvas></div>
+  </div>
+</div>
+
+<!-- RESILIENCE -->
+<div id="page-resilience" class="page">
+  <div class="kpi-grid" id="resKpi"></div>
+  <div class="chart-grid">
+    <div class="card"><h3>Composite Score Distribution</h3><canvas id="scoreHistogram" height="220"></canvas></div>
+    <div class="card"><h3>Normalized Score Components — Average by Tier</h3><canvas id="componentRadar" height="220"></canvas></div>
+  </div>
+  <div class="card card-full">
+    <h3>Score vs Baseline Runway — random sample of 2,000 orgs</h3>
+    <canvas id="scoreRunwayScatter" height="300"></canvas>
+  </div>
+</div>
+
+<!-- SHOCK -->
+<div id="page-shock" class="page">
+  <div class="kpi-grid" id="shockKpi"></div>
+  <div class="chart-grid">
+    <div class="card"><h3>Outcomes Across All Three Scenarios</h3><canvas id="scenarioGrouped" height="230"></canvas></div>
+    <div class="card"><h3>Runway Drop Baseline → Scenario C (months)</h3><canvas id="runwayDropHist" height="230"></canvas></div>
+  </div>
+  <div class="card card-full">
+    <h3>Baseline vs Scenario C Runway — random sample of 2,000 orgs (colored by Scenario C outcome)</h3>
+    <canvas id="shockScatter" height="320"></canvas>
+  </div>
+</div>
+
+<!-- PEER BENCHMARKING -->
+<div id="page-peers" class="page">
+
+  <!-- Search bar -->
+  <div class="card card-full" style="margin-bottom:20px">
+    <h3>Find an Organization to Benchmark</h3>
+    <div style="position:relative;margin-top:4px">
+      <input type="text" id="peerSearchInput"
+        placeholder="Type org name or EIN… (e.g. 'United Way' or '13-1635294')"
+        style="width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:14px;outline:none"
+        oninput="peerSearchKey()" autocomplete="off">
+      <div id="peerDropdown" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--border);border-radius:0 0 8px 8px;max-height:260px;overflow-y:auto;z-index:500;box-shadow:0 4px 16px rgba(0,0,0,.12)"></div>
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:8px">
+      Peers are matched by <strong>state</strong> + <strong>size band</strong>. ProPublica enrichment fetches live 990 filing history for the selected org.
+    </p>
+  </div>
+
+  <!-- Default: peer group overview table (hidden when org selected) -->
+  <div id="peerGroupOverview">
+    <div class="chart-grid" style="margin-bottom:20px">
+      <div class="card"><h3>Peer Groups — Score Landscape</h3><canvas id="peerGroupScoreBar" height="300"></canvas></div>
+      <div class="card"><h3>Peer Groups — % Critical (Scenario C)</h3><canvas id="peerGroupCritBar" height="300"></canvas></div>
+    </div>
+    <div class="card card-full">
+      <h3>All Peer Groups Summary</h3>
+      <div class="table-wrap" style="max-height:360px;overflow-y:auto">
+        <table><thead><tr>
+          <th>Peer Group</th><th>State</th><th>Size</th><th># Orgs</th>
+          <th>Avg Score</th><th>Green %</th><th>Yellow %</th><th>Red %</th><th>% Critical (C)</th>
+        </tr></thead>
+        <tbody id="peerGroupTableBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Selected org panel (hidden until org chosen) -->
+  <div id="peerOrgPanel" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+      <div>
+        <div id="peerOrgTitle" style="font-size:18px;font-weight:700"></div>
+        <div id="peerOrgMeta" style="font-size:12px;color:var(--muted);margin-top:3px"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a id="peerProPublicaLink" href="#" target="_blank"
+          style="padding:7px 14px;border-radius:8px;border:1px solid var(--border);font-size:13px;font-weight:500;text-decoration:none;color:var(--text);background:var(--card)">
+          View on ProPublica ↗
+        </a>
+        <button class="btn btn-secondary" onclick="clearPeerSelection()">← Back to Overview</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="kpi-grid" id="peerOrgKpis" style="margin-bottom:20px"></div>
+
+    <!-- Percentile panel + score histogram -->
+    <div class="chart-grid" style="margin-bottom:20px">
+      <div class="card">
+        <h3>Metrics vs Peer Group Median</h3>
+        <div id="peerPercentileBars" style="display:flex;flex-direction:column;gap:18px;padding-top:4px"></div>
+      </div>
+      <div class="card">
+        <h3>Composite Score Distribution in Peer Group</h3>
+        <canvas id="peerScoreHist" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- Top performers + ProPublica revenue trend -->
+    <div class="chart-grid">
+      <div class="card">
+        <h3>Top 10 Performers in Peer Group</h3>
+        <div class="table-wrap">
+          <table><thead><tr>
+            <th>#</th><th>Organization</th><th>Score</th><th>Tier</th><th>Baseline Runway</th><th>Scen C</th>
+          </tr></thead>
+          <tbody id="peerTopTable"></tbody></table>
+        </div>
+      </div>
+      <div class="card" id="peerProPublicaCard">
+        <h3>ProPublica — 990 Filing History</h3>
+        <div id="peerProPublicaContent">
+          <p style="color:var(--muted);font-size:13px;margin-bottom:12px">Fetching live data from ProPublica Nonprofit Explorer…</p>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="spinner" style="width:24px;height:24px;border-width:3px"></div>
+            <span style="font-size:12px;color:var(--muted)">Loading…</span>
+          </div>
+        </div>
+        <canvas id="peerRevenueChart" height="200" style="display:none"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- EXPLORER -->
+<div id="page-explorer" class="page">
+  <div class="filters">
+    <input type="text" id="searchInput" placeholder="Search org name or EIN…" oninput="filterTable()">
+    <select id="filterState" onchange="filterTable()"><option value="">All States</option></select>
+    <select id="filterTier" onchange="filterTable()">
+      <option value="">All Tiers</option>
+      <option>Green</option><option>Yellow</option><option>Red</option>
+    </select>
+    <select id="filterOutcome" onchange="filterTable()">
+      <option value="">All Scenario C Outcomes</option>
+      <option value="Stable">Stable</option>
+      <option value="At Risk">At Risk</option>
+      <option value="Critical">Critical</option>
+    </select>
+    <select id="filterSize" onchange="filterTable()">
+      <option value="">All Sizes</option>
+      <option value="small">Small</option>
+      <option value="mid">Mid</option>
+      <option value="large">Large</option>
+    </select>
+    <button class="btn btn-secondary" onclick="resetFilters()">Reset</button>
+    <span id="tableCount" style="margin-left:auto;color:var(--muted);align-self:center;font-size:12px;"></span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Organization</th><th>State</th><th>Size</th>
+          <th>Tier</th><th>Score</th>
+          <th>Baseline Runway</th>
+          <th>Scenario A</th><th>Scenario B</th><th>Scenario C</th>
+          <th>Runway Drop (C)</th>
+        </tr>
+      </thead>
+      <tbody id="orgTableBody"></tbody>
+    </table>
+  </div>
+  <div class="pagination" id="pagination"></div>
+</div>
+
+</main>
+
+<script>
+const CHARTS = {};
+let DATA = null, filteredOrgs = [], currentPage = 1;
+const PAGE_SIZE = 50;
+
+// ── Field aliases (compact JSON keys) ──
+const F = { ein:'e', name:'n', state:'s', size_band:'sz', tier:'t',
+            composite_score:'cs', baseline_runway:'br',
+            scenarioA_runway:'ar', scenarioB_runway:'bb', scenarioC_runway:'cr',
+            scenarioA_outcome:'ao', scenarioB_outcome:'bo', scenarioC_outcome:'co' };
+const g = (o, k) => o[F[k]];
+
+fetch('dashboard_data.json')
+  .then(r => r.json())
+  .then(d => { DATA = d; document.getElementById('loading').style.display='none'; init(); })
+  .catch(e => { document.getElementById('loading').innerHTML = '<p style="color:#fca5a5;font-size:16px">Failed to load data.<br>Make sure you opened this via the local server (localhost:8000).<br><br>Run: <code style="background:#1e3a5f;padding:4px 8px;border-radius:4px">python -m http.server 8000</code><br>in the outputs folder, then visit <code style="background:#1e3a5f;padding:4px 8px;border-radius:4px">http://localhost:8000/dashboard.html</code></p>'; });
+
+function init() {
+  const orgs = DATA.orgs;
+  const ss = DATA.state_summary;
+  const total = orgs.length;
+
+  const tiers = {Green:0,Yellow:0,Red:0};
+  const ocs = {Stable:0,'At Risk':0,Critical:0};
+  orgs.forEach(o => {
+    if (tiers[o.t] !== undefined) tiers[o.t]++;
+    if (ocs[o.co] !== undefined) ocs[o.co]++;
+  });
+
+  document.getElementById('headerStats').textContent = `${total.toLocaleString()} organizations · ${Object.keys(ss).length} states`;
+
+  setKpis('kpiStrip', [
+    { label:'Total Organizations', val: total.toLocaleString(), cls:'' },
+    { label:'Green Tier', val: tiers.Green.toLocaleString(), cls:'green' },
+    { label:'Yellow Tier', val: tiers.Yellow.toLocaleString(), cls:'yellow' },
+    { label:'Red Tier', val: tiers.Red.toLocaleString(), cls:'red' },
+    { label:'Stable (Scenario C)', val: ocs['Stable'].toLocaleString(), cls:'stable' },
+    { label:'At Risk (Scenario C)', val: ocs['At Risk'].toLocaleString(), cls:'atrisk' },
+    { label:'Critical (Scenario C)', val: ocs['Critical'].toLocaleString(), cls:'critical' },
+  ]);
+
+  buildOverview(orgs, ss);
+  buildResilience(orgs);
+  buildShock(orgs);
+  buildPeers(orgs);
+  buildExplorer(orgs);
+}
+
+// ── KPI helper ──
+function setKpis(id, items) {
+  document.getElementById(id).innerHTML = items.map(k =>
+    `<div class="kpi ${k.cls}"><div class="kpi-val">${k.val}</div><div class="kpi-label">${k.label}</div></div>`
+  ).join('');
+}
+
+// ── Chart helper ──
+function mkChart(id, type, data, opts={}) {
+  if (CHARTS[id]) CHARTS[id].destroy();
+  CHARTS[id] = new Chart(document.getElementById(id).getContext('2d'), { type, data, options:{ responsive:true, ...opts } });
+}
+
+// ── Overview ──
+function buildOverview(orgs, ss) {
+  const tiers={Green:0,Yellow:0,Red:0};
+  const ocs={Stable:0,'At Risk':0,Critical:0};
+  const sizeTiers={small:{Green:0,Yellow:0,Red:0},mid:{Green:0,Yellow:0,Red:0},large:{Green:0,Yellow:0,Red:0}};
+  const sizeOcs={small:{Stable:0,'At Risk':0,Critical:0},mid:{Stable:0,'At Risk':0,Critical:0},large:{Stable:0,'At Risk':0,Critical:0}};
+  orgs.forEach(o => {
+    if (tiers[o.t]!==undefined) tiers[o.t]++;
+    if (ocs[o.co]!==undefined) ocs[o.co]++;
+    const sz = o.sz||'';
+    if (sizeTiers[sz]) {
+      if (o.t && sizeTiers[sz][o.t]!==undefined) sizeTiers[sz][o.t]++;
+      if (o.co && sizeOcs[sz][o.co]!==undefined) sizeOcs[sz][o.co]++;
+    }
+  });
+
+  mkChart('tierDonut','doughnut',{
+    labels:['Green','Yellow','Red'],
+    datasets:[{data:[tiers.Green,tiers.Yellow,tiers.Red],backgroundColor:['#22c55e','#eab308','#ef4444'],borderWidth:0}]
+  },{plugins:{legend:{position:'right'}},cutout:'60%'});
+
+  mkChart('outcomeDonut','doughnut',{
+    labels:['Stable','At Risk','Critical'],
+    datasets:[{data:[ocs['Stable'],ocs['At Risk'],ocs['Critical']],backgroundColor:['#22c55e','#f59e0b','#ef4444'],borderWidth:0}]
+  },{plugins:{legend:{position:'right'}},cutout:'60%'});
+
+  drawStateMaps(ss);
+
+  const sizes=['small','mid','large'];
+  mkChart('tierSizeStacked','bar',{
+    labels:sizes,
+    datasets:[
+      {label:'Green',data:sizes.map(s=>sizeTiers[s].Green),backgroundColor:'#22c55e'},
+      {label:'Yellow',data:sizes.map(s=>sizeTiers[s].Yellow),backgroundColor:'#eab308'},
+      {label:'Red',data:sizes.map(s=>sizeTiers[s].Red),backgroundColor:'#ef4444'},
+    ]
+  },{scales:{x:{stacked:true},y:{stacked:true}},plugins:{legend:{position:'bottom'}}});
+
+  mkChart('outcomeSizeStacked','bar',{
+    labels:sizes,
+    datasets:[
+      {label:'Stable',data:sizes.map(s=>sizeOcs[s]['Stable']),backgroundColor:'#22c55e'},
+      {label:'At Risk',data:sizes.map(s=>sizeOcs[s]['At Risk']),backgroundColor:'#f59e0b'},
+      {label:'Critical',data:sizes.map(s=>sizeOcs[s]['Critical']),backgroundColor:'#ef4444'},
+    ]
+  },{scales:{x:{stacked:true},y:{stacked:true}},plugins:{legend:{position:'bottom'}}});
+}
+
+// ── Resilience ──
+function buildResilience(orgs) {
+  const scores = orgs.map(o=>o.cs).filter(v=>v!=null);
+  const runways = orgs.map(o=>o.br).filter(v=>v!=null);
+  const tiers={Green:0,Yellow:0,Red:0};
+  orgs.forEach(o=>{if(tiers[o.t]!==undefined)tiers[o.t]++;});
+
+  setKpis('resKpi',[
+    {label:'Avg Composite Score',val:fmtNum(avg(scores),3),cls:''},
+    {label:'Green',val:tiers.Green.toLocaleString(),cls:'green'},
+    {label:'Yellow',val:tiers.Yellow.toLocaleString(),cls:'yellow'},
+    {label:'Red',val:tiers.Red.toLocaleString(),cls:'red'},
+    {label:'Avg Baseline Runway (mo)',val:fmtNum(avg(runways),1),cls:''},
+  ]);
+
+  const bins=Array.from({length:10},(_,i)=>i*0.1);
+  const binCounts=Array(10).fill(0);
+  scores.forEach(s=>{const i=Math.min(9,Math.floor(s/0.1));binCounts[i]++;});
+  const binColors=bins.map(b=>b>=0.65?'#22c55e':b>=0.35?'#eab308':'#ef4444');
+  mkChart('scoreHistogram','bar',{
+    labels:bins.map(b=>`${b.toFixed(1)}–${(b+0.1).toFixed(1)}`),
+    datasets:[{label:'# Orgs',data:binCounts,backgroundColor:binColors,borderRadius:3}]
+  },{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}});
+
+  // Radar — real averages from data pipeline
+  mkChart('componentRadar','radar',{
+    labels:['Cash Runway','Diversity','Efficiency','Growth'],
+    datasets:[
+      {label:'Green',data:[0.955,0.308,0.836,0.488],backgroundColor:'rgba(34,197,94,.15)',borderColor:'#22c55e',borderWidth:2},
+      {label:'Yellow',data:[0.923,0.116,0.369,0.436],backgroundColor:'rgba(234,179,8,.15)',borderColor:'#eab308',borderWidth:2},
+      {label:'Red',data:[0.373,0.180,0.229,0.305],backgroundColor:'rgba(239,68,68,.15)',borderColor:'#ef4444',borderWidth:2},
+    ]
+  },{plugins:{legend:{position:'bottom'}},scales:{r:{min:0,max:1}}});
+
+  // Scatter — random sample 2000
+  const pool = orgs.filter(o=>o.cs!=null&&o.br!=null);
+  const sample = randSample(pool, 2000);
+  const cMap={Green:'rgba(34,197,94,.55)',Yellow:'rgba(234,179,8,.55)',Red:'rgba(239,68,68,.55)'};
+  mkChart('scoreRunwayScatter','scatter',{
+    datasets:['Green','Yellow','Red'].map(t=>({
+      label:t,
+      data:sample.filter(o=>o.t===t).map(o=>({x:o.cs,y:Math.min(60,o.br),_o:o})),
+      backgroundColor:cMap[t],pointRadius:3,pointHoverRadius:5
+    }))
+  },{
+    plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:ctx=>{const o=ctx.raw._o;return[esc(o.n),`Score: ${fmtNum(o.cs,3)}`,`Runway: ${fmtNum(o.br,1)} mo`];}}}},
+    scales:{x:{title:{display:true,text:'Composite Score'}},y:{title:{display:true,text:'Baseline Runway (mo, capped 60)'}}}
+  });
+}
+
+// ── Shock ──
+function buildShock(orgs) {
+  const ocs={A:{Stable:0,'At Risk':0,Critical:0},B:{Stable:0,'At Risk':0,Critical:0},C:{Stable:0,'At Risk':0,Critical:0}};
+  const drops=[];
+  orgs.forEach(o=>{
+    if(ocs.A[o.ao]!==undefined)ocs.A[o.ao]++;
+    if(ocs.B[o.bo]!==undefined)ocs.B[o.bo]++;
+    if(ocs.C[o.co]!==undefined)ocs.C[o.co]++;
+    if(o.br!=null&&o.cr!=null) drops.push(Math.min(30,Math.max(-30,o.cr-o.br)));
+  });
+  const dropOrgs=orgs.filter(o=>o.br!=null&&o.cr!=null);
+  const avgDrop=avg(dropOrgs.map(o=>o.cr-o.br));
+
+  setKpis('shockKpi',[
+    {label:'Stable — Scenario A',val:ocs.A.Stable.toLocaleString(),cls:'stable'},
+    {label:'At Risk — Scenario A',val:ocs.A['At Risk'].toLocaleString(),cls:'atrisk'},
+    {label:'Critical — Scenario A',val:ocs.A.Critical.toLocaleString(),cls:'critical'},
+    {label:'Critical — Scenario C',val:ocs.C.Critical.toLocaleString(),cls:'critical'},
+    {label:'Avg Runway Drop (→C)',val:fmtNum(avgDrop,1)+' mo',cls:''},
+  ]);
+
+  mkChart('scenarioGrouped','bar',{
+    labels:['Scenario A\n(−30% Gov Grants)','Scenario B\n(−50% Contribs)','Scenario C\n(Both)'],
+    datasets:[
+      {label:'Stable',data:['A','B','C'].map(s=>ocs[s].Stable),backgroundColor:'#22c55e',borderRadius:4},
+      {label:'At Risk',data:['A','B','C'].map(s=>ocs[s]['At Risk']),backgroundColor:'#f59e0b',borderRadius:4},
+      {label:'Critical',data:['A','B','C'].map(s=>ocs[s].Critical),backgroundColor:'#ef4444',borderRadius:4},
+    ]
+  },{scales:{y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}});
+
+  const dBins=Array.from({length:12},(_,i)=>-30+i*5);
+  const dCounts=Array(12).fill(0);
+  drops.forEach(d=>{const i=Math.min(11,Math.max(0,Math.floor((d+30)/5)));dCounts[i]++;});
+  mkChart('runwayDropHist','bar',{
+    labels:dBins.map(b=>`${b>0?'+':''}${b}`),
+    datasets:[{label:'# Orgs',data:dCounts,backgroundColor:dBins.map(b=>b<0?'#ef4444':'#22c55e'),borderRadius:3}]
+  },{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}});
+
+  const pool=orgs.filter(o=>o.br!=null&&o.cr!=null);
+  const sample=randSample(pool,2000);
+  const ocC={Stable:'rgba(34,197,94,.55)','At Risk':'rgba(245,158,11,.55)',Critical:'rgba(239,68,68,.55)'};
+  mkChart('shockScatter','scatter',{
+    datasets:['Stable','At Risk','Critical'].map(oc=>({
+      label:oc,
+      data:sample.filter(o=>o.co===oc).map(o=>({x:Math.min(60,o.br),y:Math.min(60,o.cr),_o:o})),
+      backgroundColor:ocC[oc],pointRadius:3,pointHoverRadius:5
+    }))
+  },{
+    plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:ctx=>{const o=ctx.raw._o;return[esc(o.n),`Baseline: ${fmtNum(o.br,1)} mo`,`Scen C: ${fmtNum(o.cr,1)} mo`];}}}},
+    scales:{x:{title:{display:true,text:'Baseline Runway (mo, capped 60)'}},y:{title:{display:true,text:'Scenario C Runway (mo, capped 60)'}}}
+  });
+}
+
+// ═══════════════════════════════════════════════
+// PEER BENCHMARKING
+// ═══════════════════════════════════════════════
+let PEER_INDEX = {};   // peerKey → sorted array of orgs
+let _selectedOrg = null;
+
+function buildPeers(orgs) {
+  // Build peer index: state + size_band
+  PEER_INDEX = {};
+  orgs.forEach(o => {
+    const k = peerKey(o);
+    if (!PEER_INDEX[k]) PEER_INDEX[k] = [];
+    PEER_INDEX[k].push(o);
+  });
+  // Sort each group by composite_score desc
+  Object.values(PEER_INDEX).forEach(g => g.sort((a,b)=>(b.cs??-1)-(a.cs??-1)));
+
+  buildPeerGroupOverview();
+}
+
+function peerKey(o) { return `${o.s||'?'}_${o.sz||'?'}`; }
+function peerLabel(k) {
+  const [st, sz] = k.split('_');
+  return `${st} · ${sz}`;
+}
+
+// ── Peer Group Overview (default state) ──
+function buildPeerGroupOverview() {
+  const groups = Object.entries(PEER_INDEX)
+    .map(([k, orgs]) => {
+      const scores = orgs.map(o=>o.cs).filter(v=>v!=null);
+      const tiers = {Green:0,Yellow:0,Red:0};
+      let crit = 0;
+      orgs.forEach(o => {
+        if (tiers[o.t]!==undefined) tiers[o.t]++;
+        if (o.co==='Critical') crit++;
+      });
+      return { k, orgs, n: orgs.length, avgScore: avg(scores),
+        pctGreen: pct(tiers.Green, orgs.length),
+        pctYellow: pct(tiers.Yellow, orgs.length),
+        pctRed: pct(tiers.Red, orgs.length),
+        pctCrit: pct(crit, orgs.length) };
+    })
+    .filter(g => g.n >= 5)
+    .sort((a,b) => b.n - a.n);
+
+  // Top 20 by org count for charts
+  const top20 = groups.slice(0, 20);
+  mkChart('peerGroupScoreBar','bar',{
+    labels: top20.map(g=>peerLabel(g.k)),
+    datasets:[{label:'Avg Score', data:top20.map(g=>g.avgScore!=null?+g.avgScore.toFixed(3):null),
+      backgroundColor:'#3b82f6', borderRadius:4}]
+  },{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{min:0,max:1}}});
+
+  mkChart('peerGroupCritBar','bar',{
+    labels: top20.map(g=>peerLabel(g.k)),
+    datasets:[{label:'% Critical', data:top20.map(g=>+g.pctCrit.toFixed(1)),
+      backgroundColor:'#ef4444', borderRadius:4}]
+  },{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{min:0,max:100}}});
+
+  // Summary table (all groups)
+  document.getElementById('peerGroupTableBody').innerHTML = groups.map(g => `
+    <tr style="cursor:pointer" onclick="selectPeerGroup('${g.k}')">
+      <td><strong>${peerLabel(g.k)}</strong></td>
+      <td>${g.k.split('_')[0]}</td>
+      <td>${g.k.split('_')[1]||'—'}</td>
+      <td>${g.n.toLocaleString()}</td>
+      <td>${g.avgScore!=null?g.avgScore.toFixed(3):'—'}</td>
+      <td style="color:var(--green-dark)">${g.pctGreen.toFixed(1)}%</td>
+      <td style="color:var(--yellow-dark)">${g.pctYellow.toFixed(1)}%</td>
+      <td style="color:var(--red-dark)">${g.pctRed.toFixed(1)}%</td>
+      <td style="color:${g.pctCrit>40?'#b91c1c':g.pctCrit>20?'#92400e':'var(--muted)'}">${g.pctCrit.toFixed(1)}%</td>
+    </tr>`).join('');
+}
+
+// Click peer group row → show top performer for that group
+function selectPeerGroup(k) {
+  const peers = PEER_INDEX[k];
+  if (!peers || !peers.length) return;
+  selectOrg(peers[0], false); // pick top performer as "selected" to show context
+}
+
+// ── Search ──
+function peerSearchKey() {
+  const q = document.getElementById('peerSearchInput').value.trim().toLowerCase();
+  const dd = document.getElementById('peerDropdown');
+  if (q.length < 2) { dd.style.display='none'; return; }
+  const hits = DATA.orgs.filter(o =>
+    (o.n||'').toLowerCase().includes(q) || (o.e||'').includes(q)
+  ).slice(0, 40);
+  if (!hits.length) { dd.style.display='none'; return; }
+  dd.innerHTML = hits.map((o,i) =>
+    `<div class="dd-item" onclick="selectOrg(DATA.orgs.find(x=>x.e==='${o.e}'),true)">
+      <div>${esc(o.n||'Unnamed')}</div>
+      <div class="dd-sub">EIN: ${o.e} · ${o.s||'?'} · ${o.sz||'?'} · ${tierPill(o.t)}</div>
+    </div>`
+  ).join('');
+  dd.style.display = 'block';
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#peerSearchInput') && !e.target.closest('#peerDropdown'))
+    document.getElementById('peerDropdown').style.display = 'none';
+});
+
+// ── Select org → show benchmarking panel ──
+function selectOrg(o, updateInput=true) {
+  if (!o) return;
+  _selectedOrg = o;
+  document.getElementById('peerDropdown').style.display = 'none';
+  if (updateInput) document.getElementById('peerSearchInput').value = o.n || o.e;
+
+  const peers = PEER_INDEX[peerKey(o)] || [];
+  const peerScores = peers.map(p=>p.cs).filter(v=>v!=null).sort((a,b)=>a-b);
+  const peerRunways = peers.map(p=>p.br).filter(v=>v!=null).sort((a,b)=>a-b);
+  const peerCrRunways = peers.map(p=>p.cr).filter(v=>v!=null).sort((a,b)=>a-b);
+  const rank = peers.findIndex(p=>p.e===o.e);
+
+  // Show/hide panels
+  document.getElementById('peerGroupOverview').style.display = 'none';
+  document.getElementById('peerOrgPanel').style.display = 'block';
+
+  // Title & meta
+  document.getElementById('peerOrgTitle').textContent = o.n || o.e;
+  document.getElementById('peerOrgMeta').innerHTML =
+    `EIN: ${o.e} &nbsp;·&nbsp; ${o.s||'—'} &nbsp;·&nbsp; ${o.sz||'—'} &nbsp;·&nbsp; Peer group: ${peerLabel(peerKey(o))} (${peers.length.toLocaleString()} orgs)`;
+
+  // ProPublica link
+  const einDigits = (o.e||'').replace(/\D/g,'').padStart(9,'0');
+  document.getElementById('peerProPublicaLink').href =
+    `https://projects.propublica.org/nonprofits/organizations/${einDigits}`;
+
+  // KPIs
+  setKpis('peerOrgKpis',[
+    {label:'Resilience Tier', val: tierPill(o.t), cls: o.t==='Green'?'green':o.t==='Yellow'?'yellow':'red'},
+    {label:'Composite Score', val: o.cs!=null?o.cs.toFixed(3):'—', cls:''},
+    {label:'Peer Rank', val: rank>=0?`#${rank+1} of ${peers.length}`:'—', cls:''},
+    {label:'Percentile (Score)', val: peerScores.length?`${percentileOf(o.cs,peerScores)}th`:'—', cls:''},
+    {label:'Baseline Runway', val: fmtNum(o.br,1)+' mo', cls:''},
+    {label:'Scenario C Runway', val: fmtNum(o.cr,1)+' mo', cls: o.co==='Critical'?'critical':o.co==='At Risk'?'atrisk':'stable'},
+    {label:'Scenario C Outcome', val: outcomePill(o.co), cls:''},
+  ]);
+
+  // Percentile bars
+  renderPercentileBars(o, peerScores, peerRunways, peerCrRunways);
+
+  // Score histogram
+  renderPeerHistogram(o, peerScores);
+
+  // Top 10 table
+  renderTopPerformers(peers.slice(0,10), o);
+
+  // ProPublica fetch
+  fetchProPublica(einDigits, o);
+}
+
+function clearPeerSelection() {
+  _selectedOrg = null;
+  document.getElementById('peerGroupOverview').style.display = 'block';
+  document.getElementById('peerOrgPanel').style.display = 'none';
+  document.getElementById('peerSearchInput').value = '';
+}
+
+// ── Percentile bars ──
+function renderPercentileBars(o, peerScores, peerRunways, peerCrRunways) {
+  const metrics = [
+    { label:'Composite Score', val:o.cs, peers:peerScores, fmt:v=>fmtNum(v,3), color:'#3b82f6' },
+    { label:'Baseline Runway (mo)', val:o.br, peers:peerRunways, fmt:v=>fmtNum(v,1)+' mo', color:'#22c55e' },
+    { label:'Scenario C Runway (mo)', val:o.cr, peers:peerCrRunways, fmt:v=>fmtNum(v,1)+' mo',
+      color: o.co==='Critical'?'#ef4444':o.co==='At Risk'?'#f59e0b':'#22c55e' },
+  ];
+  document.getElementById('peerPercentileBars').innerHTML = metrics.map(m => {
+    if (m.val==null || !m.peers.length) return `<div class="pct-bar-row"><div class="pct-bar-label"><span>${m.label}</span><span style="color:var(--muted)">No data</span></div></div>`;
+    const ptile = percentileOf(m.val, m.peers);
+    const medVal = median(m.peers);
+    const peerMax = m.peers[m.peers.length-1];
+    const peerMin = m.peers[0];
+    const range = peerMax - peerMin || 1;
+    const fillPct = Math.max(2, Math.min(100, ((m.val - peerMin) / range) * 100));
+    const medPct = Math.max(0, Math.min(100, ((medVal - peerMin) / range) * 100));
+    return `<div class="pct-bar-row">
+      <div class="pct-bar-label">
+        <span><strong>${m.label}</strong></span>
+        <span>${m.fmt(m.val)} &nbsp;<span style="color:var(--muted);font-size:11px">${ptile}th percentile</span></span>
+      </div>
+      <div class="pct-bar-track">
+        <div class="pct-bar-fill" style="width:${fillPct}%;background:${m.color}"></div>
+        <div class="pct-marker" style="left:${medPct}%" title="Peer median: ${m.fmt(medVal)}"></div>
+      </div>
+      <div class="pct-context">Peer min: ${m.fmt(peerMin)} &nbsp;|&nbsp; Median: ${m.fmt(medVal)} &nbsp;|&nbsp; Max: ${m.fmt(peerMax)}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Score histogram with org marker ──
+function renderPeerHistogram(o, peerScores) {
+  const bins = Array.from({length:10},(_,i)=>i*0.1);
+  const counts = Array(10).fill(0);
+  peerScores.forEach(s=>{ const i=Math.min(9,Math.floor(s/0.1)); counts[i]++; });
+  const colors = bins.map((b,i)=>'rgba(59,130,246,.6)');
+  // Highlight selected org's bin
+  if (o.cs!=null) { const hi=Math.min(9,Math.floor(o.cs/0.1)); colors[hi]='#ef4444'; }
+
+  mkChart('peerScoreHist','bar',{
+    labels: bins.map(b=>`${b.toFixed(1)}–${(b+0.1).toFixed(1)}`),
+    datasets:[
+      {label:'# Peers', data:counts, backgroundColor:colors, borderRadius:3},
+    ]
+  },{
+    plugins:{
+      legend:{display:false},
+      annotation: o.cs!=null ? {
+        annotations:[{
+          type:'line', xMin: Math.min(9,Math.floor(o.cs/0.1))+0.5,
+          xMax: Math.min(9,Math.floor(o.cs/0.1))+0.5,
+          borderColor:'#ef4444', borderWidth:2,
+          label:{content:`This org: ${o.cs.toFixed(3)}`, display:true, position:'end', color:'#ef4444'}
+        }]
+      } : {}
+    },
+    scales:{y:{beginAtZero:true}}
+  });
+}
+
+// ── Top performers table ──
+function renderTopPerformers(top, selected) {
+  document.getElementById('peerTopTable').innerHTML = top.map((o,i) => {
+    const isSelected = o.e === selected.e;
+    return `<tr style="${isSelected?'background:#eff6ff;font-weight:600':''}">
+      <td>${i+1}</td>
+      <td>${esc(o.n||'—')}<br><span style="font-size:10px;color:var(--muted)">${o.e}</span></td>
+      <td>${o.cs!=null?o.cs.toFixed(3):'—'}</td>
+      <td>${tierPill(o.t)}</td>
+      <td>${fmtNum(o.br,1)} mo</td>
+      <td>${outcomePill(o.co)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── ProPublica API fetch ──
+function fetchProPublica(einDigits, o) {
+  const card = document.getElementById('peerProPublicaContent');
+  const canvas = document.getElementById('peerRevenueChart');
+  canvas.style.display = 'none';
+  card.style.display = 'block';
+  card.innerHTML = `<p style="color:var(--muted);font-size:13px;margin-bottom:10px">Fetching 990 history from ProPublica…</p>
+    <div style="display:flex;align-items:center;gap:10px"><div class="spinner" style="width:22px;height:22px;border-width:3px"></div><span style="font-size:12px;color:var(--muted)">Loading…</span></div>`;
+
+  fetch(`https://projects.propublica.org/nonprofits/api/v2/organizations/${einDigits}.json`)
+    .then(r => { if (!r.ok) throw new Error('Not found'); return r.json(); })
+    .then(data => {
+      const org = data.organization || {};
+      const filings = (data.filings_with_data || []).slice(0, 7).reverse();
+
+      if (!filings.length) {
+        card.innerHTML = `<p style="color:var(--muted);font-size:13px">No detailed filing data available on ProPublica for this EIN.</p>`;
+        return;
+      }
+
+      const ntee = org.ntee_code || '—';
+      const subsection = org.subsection_code ? `501(c)(${org.subsection_code})` : '—';
+      const city = [org.city, org.state].filter(Boolean).join(', ') || '—';
+
+      card.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;font-size:12px">
+          <div><span style="color:var(--muted)">NTEE Code</span><br><strong>${ntee}</strong></div>
+          <div><span style="color:var(--muted)">Tax Status</span><br><strong>${subsection}</strong></div>
+          <div><span style="color:var(--muted)">Location</span><br><strong>${city}</strong></div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-bottom:6px">Revenue &amp; Expenses — last ${filings.length} filings (from ProPublica)</p>`;
+
+      canvas.style.display = 'block';
+      const labels = filings.map(f => f.tax_prd_yr || f.tax_prd || '?');
+      const rev = filings.map(f => (f.totrevenue||0)/1e6);
+      const exp = filings.map(f => (f.totfuncexp||0)/1e6);
+      const assets = filings.map(f => (f.totassetsend||0)/1e6);
+
+      mkChart('peerRevenueChart','bar',{
+        labels,
+        datasets:[
+          {label:'Revenue ($M)', data:rev, backgroundColor:'rgba(34,197,94,.7)', borderRadius:3},
+          {label:'Expenses ($M)', data:exp, backgroundColor:'rgba(239,68,68,.6)', borderRadius:3},
+          {type:'line', label:'Assets ($M)', data:assets, borderColor:'#3b82f6', backgroundColor:'transparent',
+           borderWidth:2, pointRadius:4, tension:0.3, yAxisID:'y1'},
+        ]
+      },{
+        plugins:{legend:{position:'bottom'}},
+        scales:{
+          y:{beginAtZero:true, title:{display:true,text:'$M'}},
+          y1:{position:'right', beginAtZero:true, grid:{drawOnChartArea:false}, title:{display:true,text:'Assets $M'}}
+        }
+      });
+    })
+    .catch(err => {
+      card.innerHTML = `<p style="color:var(--muted);font-size:13px">Could not load ProPublica data for EIN ${einDigits}.<br>
+        <a href="https://projects.propublica.org/nonprofits/organizations/${einDigits}" target="_blank"
+           style="color:var(--blue)">Open manually on ProPublica ↗</a></p>`;
+      canvas.style.display = 'none';
+    });
+}
+
+// ── Peer stat helpers ──
+function percentileOf(val, sortedArr) {
+  if (!sortedArr.length || val==null) return null;
+  const below = sortedArr.filter(v=>v<val).length;
+  return Math.round(below/sortedArr.length*100);
+}
+function median(sortedArr) {
+  if (!sortedArr.length) return null;
+  const m = Math.floor(sortedArr.length/2);
+  return sortedArr.length%2 ? sortedArr[m] : (sortedArr[m-1]+sortedArr[m])/2;
+}
+function pct(n, total) { return total ? n/total*100 : 0; }
+
+// ── Explorer ──
+function buildExplorer(orgs) {
+  const states=[...new Set(orgs.map(o=>o.s).filter(Boolean))].sort();
+  const sel=document.getElementById('filterState');
+  states.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;sel.appendChild(o);});
+  filteredOrgs=[...orgs];
+  renderTable();
+}
+
+function filterTable() {
+  const q=document.getElementById('searchInput').value.trim().toLowerCase();
+  const state=document.getElementById('filterState').value;
+  const tier=document.getElementById('filterTier').value;
+  const outcome=document.getElementById('filterOutcome').value;
+  const size=document.getElementById('filterSize').value;
+  filteredOrgs=DATA.orgs.filter(o=>
+    (!q||(o.n||'').toLowerCase().includes(q)||(o.e||'').includes(q))&&
+    (!state||o.s===state)&&(!tier||o.t===tier)&&
+    (!outcome||o.co===outcome)&&(!size||o.sz===size)
+  );
+  currentPage=1;
+  renderTable();
+}
+
+function resetFilters() {
+  ['searchInput','filterState','filterTier','filterOutcome','filterSize'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.value='';
+  });
+  filterTable();
+}
+
+function renderTable() {
+  const total=filteredOrgs.length;
+  document.getElementById('tableCount').textContent=`${total.toLocaleString()} organizations`;
+  const start=(currentPage-1)*PAGE_SIZE;
+  const page=filteredOrgs.slice(start,start+PAGE_SIZE);
+  document.getElementById('orgTableBody').innerHTML=page.map(o=>{
+    const drop=(o.cr!=null&&o.br!=null)?o.cr-o.br:null;
+    const dropColor=drop!=null&&drop<0?'#ef4444':'#22c55e';
+    return `<tr>
+      <td><strong>${esc(o.n||'')}</strong><br><span style="color:var(--muted);font-size:11px">${o.e||''}</span></td>
+      <td>${o.s||'—'}</td><td>${o.sz||'—'}</td>
+      <td>${tierPill(o.t)}</td>
+      <td>${scorePill(o.cs)}</td>
+      <td>${fmtNum(o.br,1)} mo</td>
+      <td>${outcomePill(o.ao)}</td>
+      <td>${outcomePill(o.bo)}</td>
+      <td>${outcomePill(o.co)}</td>
+      <td style="color:${dropColor}">${drop!=null?(drop>=0?'+':'')+fmtNum(drop,1)+' mo':'—'}</td>
+    </tr>`;
+  }).join('');
+  renderPagination(total);
+}
+
+function renderPagination(total) {
+  const pages=Math.ceil(total/PAGE_SIZE);
+  const p=document.getElementById('pagination');
+  let html=`<span>${total.toLocaleString()} results · page ${currentPage} of ${pages}</span>`;
+  if(pages<=1){p.innerHTML=html;return;}
+  html+=`<button onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>‹ Prev</button>`;
+  const w=2;
+  for(let i=1;i<=pages;i++){
+    if(i===1||i===pages||Math.abs(i-currentPage)<=w){
+      html+=`<button class="${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    }else if(Math.abs(i-currentPage)===w+1){html+='<span>…</span>';}
+  }
+  html+=`<button onclick="goPage(${currentPage+1})" ${currentPage===pages?'disabled':''}>Next ›</button>`;
+  p.innerHTML=html;
+}
+
+function goPage(n){currentPage=n;renderTable();document.getElementById('page-explorer').scrollIntoView({behavior:'smooth'});}
+
+function showPage(id,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Utilities ──
+function avg(arr){return arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:null;}
+function fmtNum(v,dec=1){return v==null||isNaN(v)?'—':Number(v).toFixed(dec);}
+function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function tierPill(t){const m={Green:'green',Yellow:'yellow',Red:'red'};return `<span class="pill pill-${m[t]||'na'}">${t||'—'}</span>`;}
+function outcomePill(o){const m={'Stable':'stable','At Risk':'atrisk','Critical':'critical'};return `<span class="pill pill-${m[o]||'na'}">${o||'—'}</span>`;}
+function scorePill(v){
+  if(v==null||isNaN(v))return'—';
+  const pct=Math.min(100,Math.max(0,v*100));
+  const color=v>=0.65?'#22c55e':v>=0.35?'#eab308':'#ef4444';
+  return `<div class="score-bar-wrap"><span style="width:36px;text-align:right">${fmtNum(v,2)}</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+}
+function randSample(arr,n){
+  if(arr.length<=n)return arr;
+  const out=[],seen=new Set();
+  while(out.length<n){const i=Math.floor(Math.random()*arr.length);if(!seen.has(i)){seen.add(i);out.push(arr[i]);}}
+  return out;
+}
+
+// ── US Choropleth Maps ──
+const STATE_FIPS = {
+  AL:'01',AK:'02',AZ:'04',AR:'05',CA:'06',CO:'08',CT:'09',DE:'10',DC:'11',FL:'12',
+  GA:'13',HI:'15',ID:'16',IL:'17',IN:'18',IA:'19',KS:'20',KY:'21',LA:'22',ME:'23',
+  MD:'24',MA:'25',MI:'26',MN:'27',MS:'28',MO:'29',MT:'30',NE:'31',NV:'32',NH:'33',
+  NJ:'34',NM:'35',NY:'36',NC:'37',ND:'38',OH:'39',OK:'40',OR:'41',PA:'42',RI:'44',
+  SC:'45',SD:'46',TN:'47',TX:'48',UT:'49',VT:'50',VA:'51',WA:'53',WV:'54',WI:'55',WY:'56'
+};
+const FIPS_STATE = Object.fromEntries(Object.entries(STATE_FIPS).map(([a,f])=>[f,a]));
+
+let _usGeo = null;
+function getUsGeo() {
+  if (_usGeo) return Promise.resolve(_usGeo);
+  return fetch('https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json')
+    .then(r => r.json())
+    .then(us => { _usGeo = us; return us; });
+}
+
+function drawStateMaps(ss) {
+  getUsGeo().then(us => {
+    buildChoropleth({
+      containerId: 'mapScore',
+      tooltipId: 'mapScoreTooltip',
+      us,
+      getValue: abbr => ss[abbr]?.avg_score ?? null,
+      colorScale: d3.scaleSequential().domain([0.3, 0.8]).interpolator(d3.interpolateRdYlGn),
+      formatValue: v => v != null ? `Score: ${v.toFixed(3)}` : 'No data',
+      noDataColor: '#e2e8f0',
+    });
+    buildChoropleth({
+      containerId: 'mapCrit',
+      tooltipId: 'mapCritTooltip',
+      us,
+      getValue: abbr => ss[abbr]?.pct_critical ?? null,
+      colorScale: d3.scaleSequential().domain([0, 60]).interpolator(t => d3.interpolateOranges(t * 0.95 + 0.05)),
+      formatValue: v => v != null ? `Critical: ${v.toFixed(1)}%` : 'No data',
+      noDataColor: '#e2e8f0',
+    });
+  }).catch(() => {
+    ['mapScore','mapCrit'].forEach(id => {
+      document.getElementById(id).innerHTML =
+        '<p style="color:var(--muted);font-size:12px;padding:16px">Map unavailable (requires internet for map tiles).</p>';
+    });
+  });
+}
+
+function buildChoropleth({ containerId, tooltipId, us, getValue, colorScale, formatValue, noDataColor }) {
+  const container = document.getElementById(containerId);
+  const tooltip = document.getElementById(tooltipId);
+  const W = container.getBoundingClientRect().width || 480;
+  const H = Math.round(W * 0.62);
+
+  const projection = d3.geoAlbersUsa().fitSize([W, H],
+    topojson.feature(us, us.objects.states));
+  const path = d3.geoPath().projection(projection);
+  const states = topojson.feature(us, us.objects.states).features;
+  const mesh = topojson.mesh(us, us.objects.states, (a, b) => a !== b);
+
+  const svg = d3.select(container).append('svg')
+    .attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('width', '100%')
+    .style('display','block');
+
+  svg.selectAll('path.state')
+    .data(states)
+    .join('path')
+    .attr('class','state')
+    .attr('d', path)
+    .attr('fill', d => {
+      const abbr = FIPS_STATE[String(d.id).padStart(2,'0')];
+      const v = abbr ? getValue(abbr) : null;
+      return v != null ? colorScale(v) : noDataColor;
+    })
+    .attr('stroke','#fff')
+    .attr('stroke-width', 0.5)
+    .style('cursor','pointer')
+    .on('mousemove', function(event, d) {
+      const abbr = FIPS_STATE[String(d.id).padStart(2,'0')] || '??';
+      const ss = DATA.state_summary[abbr];
+      const v = getValue(abbr);
+      tooltip.style.opacity = '1';
+      tooltip.style.left = (event.clientX + 14) + 'px';
+      tooltip.style.top = (event.clientY - 10) + 'px';
+      tooltip.innerHTML = `<strong>${abbr}</strong><br>${formatValue(v)}<br>Orgs: ${ss ? ss.total.toLocaleString() : '—'}`;
+      d3.select(this).attr('stroke','#1e3a5f').attr('stroke-width', 1.5);
+    })
+    .on('mouseleave', function() {
+      tooltip.style.opacity = '0';
+      d3.select(this).attr('stroke','#fff').attr('stroke-width', 0.5);
+    });
+
+  // State borders mesh (crisp interior lines)
+  svg.append('path')
+    .datum(mesh)
+    .attr('d', path)
+    .attr('fill','none')
+    .attr('stroke','#fff')
+    .attr('stroke-width', 0.8);
+}
+</script>
+</body>
+</html>
